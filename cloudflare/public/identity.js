@@ -209,5 +209,6 @@ export function createIdentityUI({el, button, field, input, modal, toast, curren
       host.append(el('p', {role: 'alert'}, err.message), button('Try again', () => manage(host), 'secondary'));
     }
   }
-  return {init, finishSignIn, entry, manage, linkNewFamily, signedIn: () => !!session.signedIn, signIn, recover, available, recoverCodes: () => session.signedIn ? recover() : signIn('', recover)};
+  return {init, finishSignIn, entry, manage, linkNewFamily, signedIn: () => !!session.signedIn,
+    email: () => session.email || '', signout, signIn, recover, available, recoverCodes: () => session.signedIn ? recover() : signIn('', recover)};
 }

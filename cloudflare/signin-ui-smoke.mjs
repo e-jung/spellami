@@ -116,6 +116,7 @@ try {
     if (!await page.locator('.parent-more').evaluate(e => e.open)) await page.locator('.parent-more > summary').click();
   await page.getByRole('navigation',{name:'Parent sections'}).getByRole('button',{name:/^(Parent sign-in|Sign-in & email)$/}).click();
     await page.getByRole('button',{name:'Link Jesklabs sign-in',exact:true}).waitFor();
+    check(!await page.locator('.parent-signin').count(),'no signed-in line before sign-in');
     await shot(page,`pin-parent-link-${size}`);
     await page.getByRole('button',{name:'Link Jesklabs sign-in',exact:true}).click();
     await signin(page,context,email,`link-${size}`);
@@ -136,7 +137,11 @@ try {
     }), 'saved toast stays above safe area and clear of active control');
     await shot(page,`email-preferences-saved-${size}`);
     check((await api(context,'/api/auth/session')).prefs.weekly===true,'opt-in saved by real preferences API');
-    await api(context,'/api/auth/signout',{});
+    const signedInLine=page.locator('.band .parent-signin');
+    check(/^Signed in as \S+@example\.com · Sign out$/.test((await signedInLine.textContent()).replace(/\s+/g,' ').trim()),'Parent mode shows who is signed in (masked email)');
+    await signedInLine.getByRole('button',{name:'Sign out',exact:true}).click();
+    await page.getByText('Signed out. Your family space has not been deleted.',{exact:true}).waitFor();
+    check(!(await api(context,'/api/auth/session')).signedIn,'top Sign out clears app session');
     await page.goto(accounts.origin+'/sso/logout?client=spelling&return=/');
     await page.getByRole('button',{name:'Unlock Parent mode',exact:true}).waitFor();
     check(!(await api(context,'/api/auth/session')).signedIn,'local signout clears account');

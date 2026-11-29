@@ -10,7 +10,7 @@ Last updated: 2026-11-17
 
 - Hosted instance: https://spellami.jesklabs.com (listed as "spellami" on jesklabs.com). The former https://spelling.jesklabs.com stays attached to the same Worker as a legacy host: pages 301 (path and query kept), `/mcp` 308, old APIs 410, and its `/sw.js` hands a device's saved Family Code to `/f/<code>` on the new origin, then unregisters.
 - Runtime: one Cloudflare Worker (`family-practice`) on the Workers Free plan, with Static Assets, SQLite-backed Durable Objects (`FamilyDatabase` per family, `RegistryLimits`, `TtsCache`, `ShareStore`, `AccountStore`), and Workers AI for speech. Migrations deployed: `v1`–`v4`; hourly notification cron configured.
-- Deployed version: `main` at the most recent "deploy" entry in the changelog below. Service worker shell `VERSION` = `v15`.
+- Deployed version: `main` at the most recent "deploy" entry in the changelog below. Service worker shell `VERSION` = `v19`.
 - Observability: Workers Logs enabled (head sampling 1.0). Aggregate stats at `GET /api/ops/stats` (bearer `OPS_TOKEN`; numbers only).
 - The operator runs a weekly automated review (uptime probes, error logs, Workers AI usage against the free tier, family/activity counts, GitHub issues) that reports only when something needs attention.
 
@@ -137,6 +137,7 @@ Newest first. Each entry gives what was decided and why; if a decision is revers
 
 ## Changelog (deploys)
 
+- 2026-11-29 Parent mode shows who is signed in (shell v19): a "Signed in as … · Sign out" line under the Parent heading when a parent sign-in is active (email masked as the server returns it), so Sign out no longer hides under Sign-in & email (owner request). Sign-in browser smoke asserts the line is absent before sign-in, shown after, and that its Sign out clears the session.
 - 2026-11-20 Learn says the sentence once (shell v18): each word plays word → sentence → word only when it first appears; later stages and retries say just the word. In Learn, "Say again" now says only the word, and a new "Sentence" button (as in Test) plays the sentence on demand (owner request: the kids found the repeated sentence annoying). UI smoke asserts a later stage plays exactly one clip.
 - 2026-11-17 ops cohorts (no user-visible change): smoke scripts flag their families (`smoke: true` on create); `/api/ops/stats` adds `cohorts` (real/smoke/deleted, last 7 UTC days) and `familyDays28` (per live non-smoke family, 12-hex id prefix, active days in the last 28) so the operator's weekly report can count one family separately. The registry adds an `ops_families.smoke` column in place; deleting a smoke family drops its activity.
 - 2026-11-17 no spoken spell-out (shell v17): after a second miss the word stays on screen and its cached clip replays slowly instead of synthesizing a new letter-by-letter clip (owner request; the kids can see the word, and each spell-out cost new voice characters). UI smoke now asserts the second miss makes no new cloud request.

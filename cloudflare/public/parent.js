@@ -219,6 +219,16 @@ export function createParentUI(ctx) {
             "secondary small",
           ),
         ),
+        ctx.identity.signedIn()
+          ? ctx.el(
+              "p",
+              { class: "parent-signin" },
+              "Signed in as ",
+              ctx.el("strong", {}, ctx.identity.email() || "a parent"),
+              " · ",
+              ctx.button("Sign out", () => ctx.identity.signout(), "quiet small"),
+            )
+          : null,
       ),
     );
     const primary = ["Kids", "Spelling lists", "Bible verses", "Family"];

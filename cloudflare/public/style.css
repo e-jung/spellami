@@ -100,6 +100,8 @@ button.danger { background: var(--stock); color: var(--danger); border-color: #d
 button.small { font-size: 1.02rem; padding: 8px 14px; min-height: 44px; }
 .band button.quiet, .practice-band button.quiet { color: var(--on-tone); }
 .band button.secondary { background: transparent; color: var(--on-tone); border-color: #ffffff80; }
+.band .parent-signin { display: flex; flex-wrap: wrap; align-items: center; gap: 0 6px; margin: -8px 0 16px; }
+.parent-signin strong { overflow-wrap: anywhere; }
 header button.secondary { background: var(--stock); }
 .icon { width: 1.25em; height: 1.25em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 .icon.filled { fill: currentColor; }
