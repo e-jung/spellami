@@ -138,7 +138,8 @@ try {
     await shot(page,`email-preferences-saved-${size}`);
     check((await api(context,'/api/auth/session')).prefs.weekly===true,'opt-in saved by real preferences API');
     const signedInLine=page.locator('.band .parent-signin');
-    check(/^Signed in as \S+@example\.com · Sign out$/.test((await signedInLine.textContent()).replace(/\s+/g,' ').trim()),'Parent mode shows who is signed in (masked email)');
+    const signedInText=(await signedInLine.textContent()).replace(/\s+/g,' ').trim();
+    check(/^Signed in as \S+@example\.com · Sign out$/.test(signedInText),'Parent mode shows who is signed in (masked email)');
     await signedInLine.getByRole('button',{name:'Sign out',exact:true}).click();
     await page.getByText('Signed out. Your family space has not been deleted.',{exact:true}).waitFor();
     check(!(await api(context,'/api/auth/session')).signedIn,'top Sign out clears app session');
