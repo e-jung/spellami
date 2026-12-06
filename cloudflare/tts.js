@@ -41,7 +41,7 @@ export function voiceProviders(env, fetcher = globalThis.fetch) {
       const response = await fetcher(`https://api.elevenlabs.io/v1/text-to-speech/${voice}?output_format=mp3_44100_64`, {
         method:'POST', signal, body:JSON.stringify({text, model_id:model}),
         headers:{'xi-api-key':env.ELEVENLABS_API_KEY, 'Content-Type':'application/json', Accept:'audio/mpeg'}});
-      if (!response.ok) throw Error('ElevenLabs ' + response.status);
+      if (!response.ok) throw Error(`ElevenLabs ${response.status} ${(await response.text().catch(() => '')).slice(0, 160)}`);
       return new Uint8Array(await response.arrayBuffer());
     }});
   }
@@ -111,7 +111,7 @@ export async function tts(request, env, reserve, ctx, record = async()=>{}, fetc
           const bytes = await synthesize(provider, text, Math.min(provider.ms, Math.max(1200, VOICE_DEADLINE_MS - (Date.now() - started))));
           await record('synthesized_characters', text.length);
           return stores[index].put(bytes);
-        } catch { /* Try the next voice. */ }
+        } catch (error) { console.warn('voice_fallback', provider.name, String(error?.message || error).slice(0, 200)); }
       }
       return limited && !limited.ok ? limited : failure('voice_unavailable', 503);
     })().catch(() => failure('voice_unavailable', 503));
