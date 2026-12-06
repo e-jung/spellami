@@ -29,6 +29,7 @@ Last updated: 2026-11-17
 | `EMAIL_FROM` | Profile `emailFrom` | Empty without a profile (notifications cannot send); hosted profile uses the verified shared sender. |
 | `SETTINGS` | Validated `cloudflare/settings.json` → Worker var | Voice, mail, notification schedule and review batch; change file and redeploy. |
 | `TTS_SPEAKER` | Worker var (optional) | Aura-1 speaker; default `asteria`. |
+| `ELEVENLABS_API_KEY` | Optional Worker secret (set in production) | When set, new clips use ElevenLabs (`eleven_flash_v2_5`, voice Matilda; override with `ELEVENLABS_VOICE` / `ELEVENLABS_MODEL` vars). Any refusal, spent allowance or reply over 2 s falls back to Aura-1. Clips cache per voice. Free tier = 10,000 credits/month, Flash costs 0.5/char, so ~20,000 new characters/month. |
 | `CF_API_TOKEN`, `CF_ACCOUNT_ID` | Deployer environment only | Token needs Workers Scripts edit (+ zone Workers Routes/DNS for the custom domain). Never a Worker binding. |
 | Custom domains | Workers Custom Domains | `spellami.jesklabs.com` (canonical) and `spelling.jesklabs.com` (legacy), both on this Worker; attached once, `deploy.mjs` does not manage routes. Keep the legacy domain attached: printed codes, class QR codes and installed PWAs point at it. `workers_dev = false`. |
 

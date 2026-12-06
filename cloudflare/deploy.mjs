@@ -16,7 +16,7 @@ export const MODULES = ['cloudflare/worker.js', 'cloudflare/core.js', 'cloudflar
  'cloudflare/settings.js', 'cloudflare/runtime-settings.js', 'cloudflare/public/verse-mastery.js',
  'cloudflare/public/verse-ladder.js'];
 
-export const OPTIONAL_SECRETS = ['OPS_TOKEN', 'RESEND_API_KEY'];
+export const OPTIONAL_SECRETS = ['OPS_TOKEN', 'RESEND_API_KEY', 'ELEVENLABS_API_KEY'];
 export const SCHEDULES = [{ cron: '0 * * * *' }];
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8',

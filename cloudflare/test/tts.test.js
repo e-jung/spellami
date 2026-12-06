@@ -139,3 +139,42 @@ test('Cache outages leave voice usable and do not bypass quota',async t=>{
   f.databases.get('registry').db.prepare("UPDATE limits SET count=? WHERE key LIKE 'tts:global:%'").run(defaults.voice.globalDaily);
   assert.equal((await f.req('/api/tts?text=outage')).status,429);assert.equal(f.getCalls(),1);
 });
+
+async function eleven(t, reply) {
+  const f=await setup(t),seen=[],old=globalThis.fetch;
+  f.env.ELEVENLABS_API_KEY='sk_test';
+  globalThis.fetch=async(url,init)=>{seen.push({url:String(url),init});return reply(seen.length);};
+  t.after(()=>{globalThis.fetch=old;});
+  return Object.assign(f,{seen});
+}
+const mp3=body=>new Response('ID3'+body,{headers:{'Content-Type':'audio/mpeg'}});
+test('ElevenLabs voice is used when configured and cached under its own key',async t=>{
+  const f=await eleven(t,()=>mp3('eleven'));
+  const r=await f.req('/api/tts?text=because');
+  assert.equal(r.status,200);assert.equal(r.body,'ID3eleven');assert.equal(f.getCalls(),0);
+  assert.match(f.seen[0].url,/text-to-speech\/XrExE9yKIg1WjnnlVkGX/);
+  assert.deepEqual(JSON.parse(f.seen[0].init.body),{text:'because',model_id:'eleven_flash_v2_5'});
+  assert.equal(f.seen[0].init.headers['xi-api-key'],'sk_test');
+  assert.equal((await f.req('/api/tts?text=because')).body,'ID3eleven');assert.equal(f.seen.length,1);
+  assert.deepEqual([...f.entries.keys()],['https://tts-cache.internal/v2/'+await sha256('elevenlabs|eleven_flash_v2_5|XrExE9yKIg1WjnnlVkGX|mp3|en|because')]);
+});
+test('ElevenLabs refusal falls back to Aura without caching Aura audio as the new voice',async t=>{
+  const f=await eleven(t,n=>n===1?Response.json({detail:{code:'quota_exceeded'}},{status:401}):mp3('later'));
+  const db=f.databases.get('registry').db;
+  assert.equal((await f.req('/api/tts?text=fallback')).body,'ID3mock MP3');assert.equal(f.getCalls(),1);
+  assert.equal(db.prepare("SELECT count FROM limits WHERE key LIKE 'tts:global:%:chars'").get().count,8);
+  assert.equal((await f.req('/api/tts?text=fallback')).body,'ID3later');assert.equal(f.seen.length,2);
+});
+test('ElevenLabs timeout falls back to Aura inside the browser deadline',async t=>{
+  const f=await eleven(t,()=>new Promise(()=>{}));
+  const start=Date.now(),r=await f.req('/api/tts?text=slow');
+  assert.equal(r.status,200);assert.equal(r.body,'ID3mock MP3');assert.ok(Date.now()-start<3000);
+});
+test('Spent voice quota still plays an old Aura clip instead of failing',async t=>{
+  const f=await setup(t);await f.req('/api/tts?text=known');
+  const old=globalThis.fetch;let calls=0;globalThis.fetch=async()=>{calls++;return mp3('x');};t.after(()=>{globalThis.fetch=old;});
+  f.env.ELEVENLABS_API_KEY='sk_test';
+  f.databases.get('registry').db.prepare("UPDATE limits SET count=? WHERE key LIKE 'tts:family:%'").run(defaults.voice.familyDaily);
+  const r=await f.req('/api/tts?text=known');assert.equal(r.status,200);assert.equal(r.body,'ID3mock MP3');assert.equal(calls,0);
+  assert.equal((await f.req('/api/tts?text=brand-new')).status,429);
+});

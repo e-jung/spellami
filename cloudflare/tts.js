@@ -27,61 +27,99 @@ export async function audioBytes(output) {
   throw Error('Unsupported AI audio');
 }
 
-export async function tts(request, env, reserve, ctx, record = async()=>{}) {
+// Optional ElevenLabs voice (operator secret ELEVENLABS_API_KEY). Aura stays the fallback, so a
+// spent monthly allowance, outage or slow reply still speaks. Each voice caches under its own key.
+export const ELEVEN_VOICE = 'XrExE9yKIg1WjnnlVkGX';
+export const ELEVEN_MODEL = 'eleven_flash_v2_5';
+const VOICE_DEADLINE_MS = 3500; // Leave room inside the browser's 4-second fallback deadline.
+
+export function voiceProviders(env, fetcher = globalThis.fetch) {
+  const speaker = env.TTS_SPEAKER || TTS_SPEAKER, list = [];
+  if (env.ELEVENLABS_API_KEY) {
+    const voice = env.ELEVENLABS_VOICE || ELEVEN_VOICE, model = env.ELEVENLABS_MODEL || ELEVEN_MODEL;
+    list.push({name:'elevenlabs', tag:`elevenlabs|${model}|${voice}`, ms:2000, run: async (text, signal) => {
+      const response = await fetcher(`https://api.elevenlabs.io/v1/text-to-speech/${voice}?output_format=mp3_44100_64`, {
+        method:'POST', signal, body:JSON.stringify({text, model_id:model}),
+        headers:{'xi-api-key':env.ELEVENLABS_API_KEY, 'Content-Type':'application/json', Accept:'audio/mpeg'}});
+      if (!response.ok) throw Error('ElevenLabs ' + response.status);
+      return new Uint8Array(await response.arrayBuffer());
+    }});
+  }
+  // Always listed so its cached clips still play when the AI binding is missing.
+  list.push({name:'aura', tag:`${TTS_MODEL}|${speaker}`, ms:VOICE_DEADLINE_MS, run: async text => {
+    if (!env.AI?.run) throw Error('No AI binding');
+    return audioBytes(await env.AI.run(TTS_MODEL, {text, speaker, encoding:'mp3'}));
+  }});
+  return list;
+}
+
+async function cached(env, hash) {
+  const key = new Request('https://tts-cache.internal/v2/' + hash), cache = globalThis.caches?.default;
+  const durable = env.TTS_CACHE?.get(env.TTS_CACHE.idFromName('tts-cache')), durableKey = 'https://internal/' + hash;
+  return {
+    async get() {
+      try { const hit = await cache?.match(key); if (hit) return hit; } catch { /* Cache eviction/outage must not disable speech. */ }
+      try {
+        const hit = await durable?.fetch(new Request(durableKey));
+        if (!hit?.ok) return null;
+        const bytes = new Uint8Array(await hit.arrayBuffer());
+        if (!isMP3(bytes) || bytes.length > MAX_CLIP_BYTES) return null;
+        const response = audioResponse(bytes);
+        try { await cache?.put(key, response.clone()); } catch { /* Best effort. */ }
+        return response;
+      } catch { return null; } // Durable cache outages must not disable synthesis.
+    },
+    async put(bytes) {
+      const response = audioResponse(bytes);
+      try { await durable?.fetch(new Request(durableKey, {method:'PUT', body:bytes})); } catch { /* Best effort. */ }
+      // Await writes so the next request cannot miss between synthesis and put.
+      try { await cache?.put(key, response.clone()); } catch { /* Best effort. */ }
+      return response;
+    },
+  };
+}
+
+async function synthesize(provider, text, ms) {
+  const abort = new AbortController(); let timer;
+  try {
+    const bytes = await Promise.race([provider.run(text, abort.signal),
+      new Promise((_, reject) => { timer = setTimeout(() => { abort.abort(); reject(Error('voice timeout')); }, ms); })]);
+    if (!isMP3(bytes) || bytes.byteLength > MAX_CLIP_BYTES) throw Error('Invalid or oversized MP3');
+    return bytes;
+  } finally { clearTimeout(timer); }
+}
+
+export async function tts(request, env, reserve, ctx, record = async()=>{}, fetcher) {
   const url = new URL(request.url), text = (url.searchParams.get('text') || '').trim();
   const lang = url.searchParams.get('lang') || 'en';
   if (!text || text.length > settingsFor(env).voice.request || lang !== 'en') return failure('Invalid speech text or language', 400);
-  const speaker = env.TTS_SPEAKER || TTS_SPEAKER;
-  const hash = await sha256(`${TTS_MODEL}|${speaker}|mp3|${lang}|${text}`);
-  const key = new Request('https://tts-cache.internal/v2/' + hash);
-  const durable = env.TTS_CACHE?.get(env.TTS_CACHE.idFromName('tts-cache'));
-  const durableKey = 'https://internal/' + hash;
-  const cache = globalThis.caches?.default;
-  try {
-    const hit = await cache?.match(key);
-    if (hit) { await record('cache_hits'); return hit; }
-  } catch { /* Cache eviction/outage must not disable speech. */ }
-  try {
-    const hit = await durable?.fetch(new Request(durableKey));
-    if (hit?.ok) {
-      const bytes = new Uint8Array(await hit.arrayBuffer());
-      if (isMP3(bytes) && bytes.length <= MAX_CLIP_BYTES) {
-        const response = audioResponse(bytes);
-        try { await cache?.put(key, response.clone()); } catch { /* Best effort. */ }
-        await record('cache_hits');
-        return response;
-      }
-    }
-  } catch { /* Durable cache outages must not disable synthesis. */ }
-  if (!env.AI?.run) return failure('voice_unavailable', 503);
+  const providers = voiceProviders(env, fetcher);
+  const stores = await Promise.all(providers.map(async p => cached(env, await sha256(`${p.tag}|mp3|${lang}|${text}`))));
+  const hit = await stores[0].get();
+  if (hit) { await record('cache_hits'); return hit; }
   let inflight = pending.get(env);
   if (!inflight) pending.set(env, inflight = new Map());
-  if (!inflight.has(key.url)) {
+  const flightKey = providers.map(p => p.tag).join('>') + '|' + lang + '|' + text;
+  if (!inflight.has(flightKey)) {
     const task = (async () => {
-      let timer;
-      try {
-        const limited = await reserve(text.length);
-        if (!limited.ok) { if(limited.status===429) await record('quota_429'); return limited; }
-        // Leave enough time for the browser's 4-second fallback deadline.
-        const bytes = await Promise.race([
-          Promise.resolve(env.AI.run(TTS_MODEL, {text, speaker, encoding:'mp3'})).then(audioBytes),
-          new Promise((_, reject) => { timer = setTimeout(() => reject(Error('AI timeout')), 3500); }),
-        ]);
-        if (!isMP3(bytes) || bytes.byteLength > MAX_CLIP_BYTES) throw Error('Invalid or oversized MP3');
-        await record('synthesized_characters',text.length);
-        const response = audioResponse(bytes);
-        try { await durable?.fetch(new Request(durableKey, {method:'PUT', body:bytes})); } catch { /* Best effort. */ }
-        // Await writes so the next request cannot miss between synthesis and put.
-        try { await cache?.put(key, response.clone()); } catch { /* Best effort. */ }
-        return response;
-      } catch { return failure('voice_unavailable', 503); }
-      finally { clearTimeout(timer); }
-    })();
-    inflight.set(key.url, task);
-    const cleanup = task.finally(() => inflight.delete(key.url));
+      const started = Date.now(); let limited = null;
+      for (const [index, provider] of providers.entries()) {
+        if (index) { const hit = await stores[index].get(); if (hit) { await record('cache_hits'); return hit; } }
+        if (!limited) { limited = await reserve(text.length); if (!limited.ok && limited.status === 429) await record('quota_429'); }
+        if (!limited.ok) continue; // Quota spent: later providers may still have this clip cached.
+        try {
+          const bytes = await synthesize(provider, text, Math.min(provider.ms, Math.max(1200, VOICE_DEADLINE_MS - (Date.now() - started))));
+          await record('synthesized_characters', text.length);
+          return stores[index].put(bytes);
+        } catch { /* Try the next voice. */ }
+      }
+      return limited && !limited.ok ? limited : failure('voice_unavailable', 503);
+    })().catch(() => failure('voice_unavailable', 503));
+    inflight.set(flightKey, task);
+    const cleanup = task.finally(() => inflight.delete(flightKey));
     ctx?.waitUntil(cleanup.catch(() => {}));
   }
-  return (await inflight.get(key.url)).clone();
+  return (await inflight.get(flightKey)).clone();
 }
 
 // One shared SQLite DO, independent of edge-cache eviction/datacenter placement.

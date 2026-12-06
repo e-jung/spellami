@@ -18,7 +18,7 @@ No ads, analytics or trackers. No accounts required. Optional Jesklabs sign-in, 
 
 Optional share links expose only the selected list title/date, note, words and sentences, plus a selected verse. Class feeds expose their name and published weeks. Never put private details in those fields. Anyone with the link can view or copy it until its owner stops sharing; imported copies remain independent. Profiles, family codes and progress are not included.
 
-Cloud voice sends only spoken text to Cloudflare Workers AI, with device speech as an alternative/fallback. Public shell assets are cached on the device; family API data and answers are not stored in the offline cache. Already-heard audio has a bounded, volatile memory cache. Hosting request logs may contain normal technical information. Optional operator statistics contain aggregates only.
+Cloud voice sends only spoken text to Cloudflare Workers AI (or to ElevenLabs, if the operator sets an ElevenLabs key), with device speech as an alternative/fallback. Public shell assets are cached on the device; family API data and answers are not stored in the offline cache. Already-heard audio has a bounded, volatile memory cache. Hosting request logs may contain normal technical information. Optional operator statistics contain aggregates only.
 
 ## Self-host: Cloudflare (multi-family)
 

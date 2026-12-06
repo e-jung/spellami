@@ -44,7 +44,7 @@ try {
   assert.ok(dryRun.modules.some(m=>m.name==='cloudflare/accounts.js'));
   assert.ok(dryRun.modules.some(m=>m.name==='cloudflare/emails.js'));
   assert.ok(dryRun.modules.some(m=>m.name==='cloudflare/notifications.js'));
-  assert.deepEqual(dryRun.optional_secrets, ['OPS_TOKEN','RESEND_API_KEY']);
+  assert.deepEqual(dryRun.optional_secrets, ['OPS_TOKEN','RESEND_API_KEY','ELEVENLABS_API_KEY']);
   assert.ok(dryRun.metadata_if_first_deployment.bindings.some(b=>b.type==='ai' && b.name==='AI'));
   const env = { CF_API_TOKEN: 'private-api-token', CF_ACCOUNT_ID: 'a'.repeat(32), IP_HASH_SALT: 'i'.repeat(64), SESSION_SECRET: 's'.repeat(64) };
   const response = (result, status=200) => new Response(JSON.stringify({ success: true, result }), { status });
