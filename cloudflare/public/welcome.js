@@ -287,7 +287,8 @@ export function createWelcomeUI(ctx) {
           "p",
           {},
           "Cloud voice is the default. Text being read aloud (spelling words, practice sentences, and Bible " +
-            "verses) is sent to Cloudflare Workers AI to generate speech; family profile names and typed answers " +
+            "verses) is sent to ElevenLabs (elevenlabs.io), when the operator has set it up, or to Cloudflare Workers AI " +
+            "to generate speech; family profile names and typed answers " +
             "are not included in speech requests. Already-heard audio is cached in bounded browser memory for " +
             "replay, and Cloudflare caches generated clips for reuse. The app shell is saved on this device for " +
             "faster loading; family data and answers are not saved in the offline cache. You can choose Device " +

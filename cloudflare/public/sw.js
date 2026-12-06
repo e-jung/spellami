@@ -1,5 +1,5 @@
 /* Bump VERSION for each shell release. Never cache family URLs or API data on disk. */
-const VERSION = 'v19';
+const VERSION = 'v20';
 const PREFIX = 'family-practice-shell-';
 const SHELL_CACHE = PREFIX + VERSION;
 const SHELL = [
